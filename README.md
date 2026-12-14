@@ -201,6 +201,11 @@ MIT License - see LICENSE file for details.
 
 ## Changelog
 
+### 1.9.2 — Security hardening
+
+- All IDs and names the node places in an API URL path (contact, conversation, list, tag, user, contact-method, webhook, template, attachment, Team Chat targets) are now URL-encoded, and requests whose path contains `.`/`..` segments are refused. Previously a value mapped from untrusted input (for example a form or webhook field) into an ID field could redirect the call to a different API route within the token's permissions.
+- SendSeven Trigger now answers HTTP 401 to requests whose body is empty, `null`, an array or not a JSON object, instead of failing with a server error and recording a failed execution.
+
 ### 1.9.1 — Security: verify webhook signatures
 
 - SendSeven Trigger now verifies the `X-Sendseven-Signature` HMAC-SHA256 signature (over the raw request body and `X-Sendseven-Timestamp`) of every event and rejects unsigned, forged or older-than-5-minutes requests with HTTP 401 before the workflow runs. Previously the signature was stored but never checked, so anyone who knew a workflow's webhook URL could trigger it with fake events.

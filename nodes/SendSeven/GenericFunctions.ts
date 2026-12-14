@@ -5,6 +5,7 @@ import type {
 	IHttpRequestMethods,
 	IHttpRequestOptions,
 	ILoadOptionsFunctions,
+	INode,
 	IPollFunctions,
 	IWebhookFunctions,
 	JsonObject,
@@ -17,6 +18,43 @@ import { NodeApiError, NodeOperationError } from 'n8n-workflow';
  * Always use production URL for customer-facing integrations
  */
 export const API_BASE_URL = 'https://api.sendseven.com/api/v1';
+
+/**
+ * Encode a user/workflow-supplied value for use as ONE URL path segment.
+ *
+ * Values mapped into ID fields can come from untrusted input (forms, webhooks).
+ * Interpolating them raw lets `../` retarget the call to other API routes, so
+ * every path parameter MUST go through this helper. Empty values and the
+ * dot segments `.` / `..` are rejected (encodeURIComponent leaves them as-is
+ * and URL normalization would collapse them).
+ */
+export function pathParam(value: unknown): string {
+	const str = value === undefined || value === null ? '' : String(value);
+	if (str === '' || str === '.' || str === '..') {
+		throw new Error(`Invalid value for a SendSeven API path parameter: "${str}"`);
+	}
+	return encodeURIComponent(str);
+}
+
+/**
+ * Defense in depth: refuse any endpoint whose path contains a dot segment
+ * (literal or percent-encoded, e.g. `%2e%2e`), so a missed
+ * interpolation can never traverse out of the intended route.
+ */
+export function assertSafeEndpoint(endpoint: string): void {
+	const path = endpoint.split(/[?#]/)[0];
+	for (const segment of path.split('/')) {
+		let decoded = segment;
+		try {
+			decoded = decodeURIComponent(segment);
+		} catch {
+			throw new Error('Invalid SendSeven API endpoint');
+		}
+		if (decoded === '.' || decoded === '..') {
+			throw new Error('Invalid SendSeven API endpoint: path traversal is not allowed');
+		}
+	}
+}
 
 /**
  * Make an authenticated request to the SendSeven API
@@ -35,6 +73,7 @@ export async function sendSevenApiRequest(
 	body: IDataObject = {},
 	query: IDataObject = {},
 ): Promise<IDataObject | IDataObject[]> {
+	assertSafeEndpoint(endpoint);
 	const options: IHttpRequestOptions = {
 		method,
 		url: `${API_BASE_URL}${endpoint}`,
@@ -83,6 +122,7 @@ export async function sendSevenApiRequestFormData(
 	file: { buffer: Buffer; filename: string; contentType?: string },
 	extraFields: IDataObject = {},
 ): Promise<IDataObject> {
+	assertSafeEndpoint(endpoint);
 	const formData = new FormData();
 	const blob = new Blob([file.buffer], {
 		type: file.contentType || 'application/octet-stream',
@@ -189,7 +229,7 @@ async function getCredentialType(
 /**
  * Extract meaningful error message from API error response
  */
-function getErrorMessage(error: unknown): string {
+export function getErrorMessage(error: unknown): string {
 	const err = error as IDataObject;
 
 	// Handle SendSeven API error format
@@ -679,4 +719,28 @@ export async function withCustomFieldErrorHandling<T>(
 
 		throw new NodeOperationError(context.getNode(), lines.join(' '), { itemIndex });
 	}
+}
+
+/**
+ * Build a NodeApiError that shows the backend's real reason (e.g. a 400
+ * "Maximum of 3 active webhooks ..." limit message) as the error message,
+ * followed by a generic hint. sendSevenApiRequest already wraps errors in a
+ * NodeApiError; n8n returns an existing NodeApiError unchanged when re-wrapped,
+ * so a custom message/description would be silently dropped. A fresh plain
+ * object (message + httpCode) avoids that.
+ */
+export function apiErrorWithReason(
+	node: INode,
+	error: unknown,
+	title: string,
+	hint: string,
+): NodeApiError {
+	const err = error as IDataObject;
+	const reason = getErrorMessage(error);
+	const httpCode = err.httpCode ?? err.statusCode;
+	return new NodeApiError(
+		node,
+		{ message: reason, ...(httpCode ? { httpCode: String(httpCode) } : {}) } as JsonObject,
+		{ message: `${title}: ${reason}`, description: hint },
+	);
 }

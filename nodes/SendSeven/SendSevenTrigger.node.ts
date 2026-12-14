@@ -10,6 +10,8 @@ import type {
 import { NodeApiError, NodeConnectionTypes } from 'n8n-workflow';
 
 import {
+	apiErrorWithReason,
+	pathParam,
 	sendSevenApiRequest,
 	formatContactResponse,
 	formatConversationResponse,
@@ -197,11 +199,12 @@ export class SendSevenTrigger implements INodeType {
 					// Surface the real reason the subscription could not be created
 					// (e.g. 403 missing `webhooks:create` scope, or the backend rejecting
 					// a non-public/localhost webhook URL) instead of silently failing.
-					throw new NodeApiError(this.getNode(), error as JsonObject, {
-						message: 'Failed to register SendSeven webhook subscription',
-						description:
-							'SendSeven could not create the webhook subscription. Common causes: the API token is missing the "webhooks:create" scope, or the n8n webhook URL is not publicly reachable (localhost/private URLs are rejected — expose n8n with a public URL or tunnel).',
-					});
+					throw apiErrorWithReason(
+						this.getNode(),
+						error,
+						'Failed to register SendSeven webhook subscription',
+						'Common causes: the API token is missing the "webhooks:create" scope, the n8n webhook URL is not publicly reachable (localhost/private URLs are rejected), or the webhook limit for this event/channel is reached.',
+					);
 				}
 			},
 
@@ -218,7 +221,7 @@ export class SendSevenTrigger implements INodeType {
 				}
 
 				try {
-					await sendSevenApiRequest.call(this, 'DELETE', `/webhook-endpoints/${webhookId}`);
+					await sendSevenApiRequest.call(this, 'DELETE', `/webhook-endpoints/${pathParam(webhookId)}`);
 				} catch (error) {
 					// 404 is fine - webhook may have already been deleted
 					const err = error as IDataObject;
@@ -248,7 +251,7 @@ export class SendSevenTrigger implements INodeType {
 	 */
 	async webhook(this: IWebhookFunctions): Promise<IWebhookResponseData> {
 		const req = this.getRequestObject();
-		const body = this.getBodyData() as IDataObject;
+		const rawBody: unknown = this.getBodyData();
 		const event = this.getNodeParameter('event') as string;
 
 		// --- SendSeven webhook verification handshake ---
@@ -261,6 +264,16 @@ export class SendSevenTrigger implements INodeType {
 		// verification and the endpoint never activates (no events are ever delivered).
 		// We answer it here, before any event-type matching, and emit no workflow data
 		// (a verification ping is not a real event).
+		// Fail closed on a malformed payload: null / empty / array / scalar JSON would
+		// otherwise throw below (500 + failed execution + Error Workflow, unsigned).
+		if (typeof rawBody !== 'object' || rawBody === null || Array.isArray(rawBody)) {
+			this.getResponseObject().status(401).json({
+				error: 'Invalid SendSeven webhook signature',
+			});
+			return { noWebhookResponse: true };
+		}
+		const body = rawBody as IDataObject;
+
 		const verificationHeader = (req.headers['x-sendseven-event'] as string) || '';
 		const isVerification =
 			body.type === 'sendseven_verification' || verificationHeader === 'verification';

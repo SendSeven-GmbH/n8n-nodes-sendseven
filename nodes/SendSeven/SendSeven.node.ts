@@ -12,6 +12,7 @@ import type {
 import { NodeApiError, NodeConnectionTypes, NodeOperationError } from 'n8n-workflow';
 
 import {
+	pathParam,
 	sendSevenApiRequest,
 	sendSevenApiRequestAllItems,
 	sendSevenApiRequestFormData,
@@ -1715,7 +1716,7 @@ export class SendSeven implements INodeType {
 				const channelId = this.getCurrentNodeParameter('waChannelId') as string;
 				let endpoint = '/whatsapp-templates';
 				if (channelId) {
-					endpoint += `?channel_id=${channelId}`;
+					endpoint += `?channel_id=${encodeURIComponent(channelId)}`;
 				}
 
 				const response = await sendSevenApiRequest.call(this, 'GET', endpoint);
@@ -1889,7 +1890,7 @@ export class SendSeven implements INodeType {
 						}
 
 						responseData = await withCustomFieldErrorHandling(this, i, () =>
-							sendSevenApiRequest.call(this, 'PUT', `/contacts/${contactId}`, body),
+							sendSevenApiRequest.call(this, 'PUT', `/contacts/${pathParam(contactId)}`, body),
 						);
 						responseData = formatContactResponse(responseData as IDataObject);
 					}
@@ -1898,7 +1899,7 @@ export class SendSeven implements INodeType {
 						const contactId = this.getNodeParameter('contactId', i) as string;
 						validateRequiredFields(this, { contactId }, ['contactId']);
 
-						responseData = await sendSevenApiRequest.call(this, 'GET', `/contacts/${contactId}`);
+						responseData = await sendSevenApiRequest.call(this, 'GET', `/contacts/${pathParam(contactId)}`);
 						responseData = formatContactResponse(responseData as IDataObject);
 					}
 
@@ -1947,7 +1948,7 @@ export class SendSeven implements INodeType {
 						responseData = await sendSevenApiRequest.call(
 							this,
 							'POST',
-							`/contacts/${contactId}/tags/${tagId}`,
+							`/contacts/${pathParam(contactId)}/tags/${pathParam(tagId)}`,
 						);
 						responseData = {
 							success: true,
@@ -1966,7 +1967,7 @@ export class SendSeven implements INodeType {
 						responseData = await sendSevenApiRequest.call(
 							this,
 							'DELETE',
-							`/contacts/${contactId}/tags/${tagId}`,
+							`/contacts/${pathParam(contactId)}/tags/${pathParam(tagId)}`,
 						);
 						responseData = {
 							success: true,
@@ -1983,7 +1984,7 @@ export class SendSeven implements INodeType {
 						responseData = await sendSevenApiRequest.call(
 							this,
 							'DELETE',
-							`/contacts/${contactId}`,
+							`/contacts/${pathParam(contactId)}`,
 						);
 					}
 
@@ -2003,7 +2004,7 @@ export class SendSeven implements INodeType {
 						// Contact Custom Field" action, for full server-side type
 						// validation/coercion and the friendly 422 handling below.
 						const contactResponse = (await withCustomFieldErrorHandling(this, i, () =>
-							sendSevenApiRequest.call(this, 'PUT', `/contacts/${contactId}`, {
+							sendSevenApiRequest.call(this, 'PUT', `/contacts/${pathParam(contactId)}`, {
 								custom_fields: { [fieldId]: value },
 							}),
 						)) as IDataObject;
@@ -2049,7 +2050,7 @@ export class SendSeven implements INodeType {
 						responseData = await sendSevenApiRequest.call(
 							this,
 							'POST',
-							`/contacts/${contactId}/methods`,
+							`/contacts/${pathParam(contactId)}/methods`,
 							body,
 						);
 					}
@@ -2063,7 +2064,7 @@ export class SendSeven implements INodeType {
 						responseData = await sendSevenApiRequest.call(
 							this,
 							'DELETE',
-							`/contacts/${contactId}/methods/${methodId}`,
+							`/contacts/${pathParam(contactId)}/methods/${pathParam(methodId)}`,
 						);
 					}
 				}
@@ -2074,7 +2075,7 @@ export class SendSeven implements INodeType {
 						const conversationId = this.getNodeParameter('conversationId', i) as string;
 						validateRequiredFields(this, { conversationId }, ['conversationId']);
 
-						responseData = await sendSevenApiRequest.call(this, 'GET', `/conversations/${conversationId}`);
+						responseData = await sendSevenApiRequest.call(this, 'GET', `/conversations/${pathParam(conversationId)}`);
 						responseData = formatConversationResponse(responseData as IDataObject);
 					}
 
@@ -2121,7 +2122,7 @@ export class SendSeven implements INodeType {
 						responseData = await sendSevenApiRequest.call(
 							this,
 							'POST',
-							`/conversations/${conversationId}/close`,
+							`/conversations/${pathParam(conversationId)}/close`,
 							body,
 						);
 						responseData = formatConversationResponse(responseData as IDataObject);
@@ -2136,7 +2137,7 @@ export class SendSeven implements INodeType {
 						responseData = await sendSevenApiRequest.call(
 							this,
 							'POST',
-							`/conversations/${conversationId}/assign/${userId}`,
+							`/conversations/${pathParam(conversationId)}/assign/${pathParam(userId)}`,
 						);
 						responseData = formatConversationResponse(responseData as IDataObject);
 					}
@@ -2170,7 +2171,7 @@ export class SendSeven implements INodeType {
 						responseData = await sendSevenApiRequest.call(
 							this,
 							'POST',
-							`/lists/${listId}/members`,
+							`/lists/${pathParam(listId)}/members`,
 							body,
 						);
 						const addResp = responseData as IDataObject;
@@ -2203,7 +2204,7 @@ export class SendSeven implements INodeType {
 						await sendSevenApiRequest.call(
 							this,
 							'DELETE',
-							`/lists/${listId}/members/${contactId}`,
+							`/lists/${pathParam(listId)}/members/${pathParam(contactId)}`,
 							{},
 							query,
 						);
@@ -2291,7 +2292,7 @@ export class SendSeven implements INodeType {
 						responseData = await sendSevenApiRequest.call(
 							this,
 							'POST',
-							`/whatsapp-templates/${encodeURIComponent(templateName)}/send`,
+							`/whatsapp-templates/${pathParam(templateName)}/send`,
 							body,
 						);
 						responseData = {
@@ -2307,7 +2308,7 @@ export class SendSeven implements INodeType {
 
 						let endpoint = '/whatsapp-templates';
 						if (channelId) {
-							endpoint += `?channel_id=${channelId}`;
+							endpoint += `?channel_id=${encodeURIComponent(channelId)}`;
 						}
 
 						if (returnAll) {
@@ -2378,7 +2379,7 @@ export class SendSeven implements INodeType {
 						responseData = await sendSevenApiRequest.call(
 							this,
 							'GET',
-							`/attachments/${encodeURIComponent(attachmentId)}/summary`,
+							`/attachments/${pathParam(attachmentId)}/summary`,
 						);
 					}
 				}
@@ -2448,7 +2449,7 @@ export class SendSeven implements INodeType {
 						responseData = await sendSevenApiRequest.call(
 							this,
 							'POST',
-							`/team-chat/bot/channels/${encodeURIComponent(channelRef)}/messages`,
+							`/team-chat/bot/channels/${pathParam(channelRef)}/messages`,
 							body,
 						);
 					} else if (operation === 'sendDirectMessage') {
@@ -2458,7 +2459,7 @@ export class SendSeven implements INodeType {
 						responseData = await sendSevenApiRequest.call(
 							this,
 							'POST',
-							`/team-chat/bot/users/${encodeURIComponent(userId)}/messages`,
+							`/team-chat/bot/users/${pathParam(userId)}/messages`,
 							body,
 						);
 					}
