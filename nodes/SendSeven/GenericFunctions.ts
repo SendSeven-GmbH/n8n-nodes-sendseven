@@ -28,10 +28,10 @@ export const API_BASE_URL = 'https://api.sendseven.com/api/v1';
  * dot segments `.` / `..` are rejected (encodeURIComponent leaves them as-is
  * and URL normalization would collapse them).
  */
-export function pathParam(value: unknown): string {
+export function pathParam(node: INode, value: unknown): string {
 	const str = value === undefined || value === null ? '' : String(value);
 	if (str === '' || str === '.' || str === '..') {
-		throw new Error(`Invalid value for a SendSeven API path parameter: "${str}"`);
+		throw new NodeOperationError(node, `Invalid value for a SendSeven API path parameter: "${str}"`);
 	}
 	return encodeURIComponent(str);
 }
@@ -41,17 +41,17 @@ export function pathParam(value: unknown): string {
  * (literal or percent-encoded, e.g. `%2e%2e`), so a missed
  * interpolation can never traverse out of the intended route.
  */
-export function assertSafeEndpoint(endpoint: string): void {
+export function assertSafeEndpoint(node: INode, endpoint: string): void {
 	const path = endpoint.split(/[?#]/)[0];
 	for (const segment of path.split('/')) {
 		let decoded = segment;
 		try {
 			decoded = decodeURIComponent(segment);
 		} catch {
-			throw new Error('Invalid SendSeven API endpoint');
+			throw new NodeOperationError(node, 'Invalid SendSeven API endpoint');
 		}
 		if (decoded === '.' || decoded === '..') {
-			throw new Error('Invalid SendSeven API endpoint: path traversal is not allowed');
+			throw new NodeOperationError(node, 'Invalid SendSeven API endpoint: path traversal is not allowed');
 		}
 	}
 }
@@ -73,7 +73,7 @@ export async function sendSevenApiRequest(
 	body: IDataObject = {},
 	query: IDataObject = {},
 ): Promise<IDataObject | IDataObject[]> {
-	assertSafeEndpoint(endpoint);
+	assertSafeEndpoint(this.getNode(), endpoint);
 	const options: IHttpRequestOptions = {
 		method,
 		url: `${API_BASE_URL}${endpoint}`,
@@ -122,7 +122,7 @@ export async function sendSevenApiRequestFormData(
 	file: { buffer: Buffer; filename: string; contentType?: string },
 	extraFields: IDataObject = {},
 ): Promise<IDataObject> {
-	assertSafeEndpoint(endpoint);
+	assertSafeEndpoint(this.getNode(), endpoint);
 	const formData = new FormData();
 	const blob = new Blob([file.buffer], {
 		type: file.contentType || 'application/octet-stream',

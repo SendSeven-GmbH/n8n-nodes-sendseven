@@ -221,7 +221,7 @@ export class SendSevenTrigger implements INodeType {
 				}
 
 				try {
-					await sendSevenApiRequest.call(this, 'DELETE', `/webhook-endpoints/${pathParam(webhookId)}`);
+					await sendSevenApiRequest.call(this, 'DELETE', `/webhook-endpoints/${pathParam(this.getNode(), webhookId)}`);
 				} catch (error) {
 					// 404 is fine - webhook may have already been deleted
 					const err = error as IDataObject;
