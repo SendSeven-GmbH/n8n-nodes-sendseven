@@ -4,9 +4,12 @@ name: Publish to npm (with provenance)
 # Triggered by pushing a version tag, e.g. `git tag v1.2.4 && git push --tags`.
 #
 # Requirements:
-#   - Repository secret NPM_TOKEN: an npm Automation (or granular publish) token.
+#   - npm trusted publisher configured for this package on npmjs.com (GitHub
+#     Actions, this repo, workflow file "publish.yml", "npm publish" allowed).
+#     No npm token or repository secret is used. Renaming this file breaks it.
 #   - permissions.id-token: write — required so the runner can mint the OIDC
-#     token npm uses to generate the provenance statement.
+#     token npm uses to authenticate and to generate the provenance statement.
+#   - npm >= 11.5.1 and Node >= 22.14 (Node 24 ships a suitable npm).
 #   - package.json repository.url must exactly match this repo (case-sensitive).
 
 on:
@@ -28,7 +31,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
           registry-url: https://registry.npmjs.org
 
       - name: Install dependencies
@@ -44,5 +47,3 @@ jobs:
 
       - name: Publish to npm with provenance
         run: npm publish --provenance --access public
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
