@@ -201,8 +201,9 @@ MIT License - see LICENSE file for details.
 
 ## Changelog
 
-### Unreleased — Security hardening
+### 1.10.0 — Private mailboxes and security hardening
 
+- SendSeven Trigger has a new optional **My Private Mailboxes** field (OAuth2 credential only). Events of a private mailbox reach a workflow only when its owner selects the mailbox here. Existing workflows are not affected.
 - IDs and names containing `/` or `\` are now rejected before a request is made. URL-encoding alone was not enough, because the API decodes the path before routing it.
 - SendSeven Trigger answers the unsigned verification handshake only when the challenge is a string of at most 128 characters, and HTTP 401 otherwise, instead of failing with a server error and recording a failed execution. Reported by kta1kri (https://github.com/kta1kri). Thank you!
 
