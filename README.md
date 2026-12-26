@@ -201,6 +201,11 @@ MIT License - see LICENSE file for details.
 
 ## Changelog
 
+### Unreleased — Security hardening
+
+- IDs and names containing `/` or `\` are now rejected before a request is made. URL-encoding alone was not enough, because the API decodes the path before routing it.
+- SendSeven Trigger answers the unsigned verification handshake only when the challenge is a string of at most 128 characters, and HTTP 401 otherwise, instead of failing with a server error and recording a failed execution. Reported by kta1kri (https://github.com/kta1kri). Thank you!
+
 ### 1.9.2 — Security hardening
 
 - All IDs and names the node places in an API URL path (contact, conversation, list, tag, user, contact-method, webhook, template, attachment, Team Chat targets) are now URL-encoded, and requests whose path contains `.`/`..` segments are refused. Previously a value mapped from untrusted input (for example a form or webhook field) into an ID field could redirect the call to a different API route within the token's permissions.

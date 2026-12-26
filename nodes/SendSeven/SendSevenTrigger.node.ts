@@ -1,6 +1,8 @@
 import type {
 	IDataObject,
 	IHookFunctions,
+	ILoadOptionsFunctions,
+	INodePropertyOptions,
 	INodeType,
 	INodeTypeDescription,
 	IWebhookFunctions,
@@ -11,7 +13,10 @@ import { NodeApiError, NodeConnectionTypes } from 'n8n-workflow';
 
 import {
 	apiErrorWithReason,
+	isPrivateMailboxOwnerRequired,
 	pathParam,
+	privateAccessBody,
+	PRIVATE_MAILBOX_OWNER_MESSAGE,
 	sendSevenApiRequest,
 	formatContactResponse,
 	formatConversationResponse,
@@ -120,7 +125,42 @@ export class SendSevenTrigger implements INodeType {
 				description:
 					'Optional. Only trigger for this Team Chat channel - accepts a channel UUID or a name such as "#general" or "general". Leave empty to trigger for messages in ANY channel that has "Allow Bots" enabled. SendSeven has no server-side per-subscription channel filter, so this is applied here in the node - non-matching events are silently dropped. IMPORTANT: Team Chat direct messages never trigger this node - SendSeven only publishes a webhook for channel messages (from channels with "Allow Bots" enabled); there is no DM webhook event to subscribe to.',
 			},
+			// Private mailboxes (OAuth2 only: an API key can never attach one)
+			{
+				displayName: 'My Private Mailboxes',
+				name: 'privateMailboxes',
+				type: 'multiOptions',
+				typeOptions: {
+					loadOptionsMethod: 'getPrivateMailboxes',
+				},
+				displayOptions: {
+					show: {
+						authentication: ['oAuth2'],
+					},
+				},
+				default: [],
+				description:
+					'Optional. Events of a private mailbox are never sent to a workflow unless its owner adds the mailbox here. The list shows only the private mailboxes you own. Leave empty to receive only events of non-private channels. Adding a mailbox here does not change who can see it in SendSeven. Private mailboxes need the OAuth2 credential: with an API key this option is not available. Existing workflows receive nothing from a private mailbox until its owner adds it',
+			},
 		],
+	};
+
+	methods = {
+		loadOptions: {
+			async getPrivateMailboxes(this: ILoadOptionsFunctions): Promise<INodePropertyOptions[]> {
+				try {
+					const response = (await sendSevenApiRequest.call(this, 'GET', '/mailbox-access', {}, {
+						owned_by: 'me',
+						page_size: 100,
+					})) as IDataObject;
+					const items = (response.items as IDataObject[]) || [];
+					return items.map((m) => ({ name: m.name as string, value: m.access_id as string }));
+				} catch {
+					// Workspaces without private mailboxes: an empty list, never a broken editor.
+					return [];
+				}
+			},
+		},
 	};
 
 	webhookMethods = {
@@ -185,6 +225,11 @@ export class SendSevenTrigger implements INodeType {
 					subscribed_events: [event],
 				};
 
+				// Only the OAuth2 credential can attach private mailboxes (owner-only).
+				if (this.getNodeParameter('authentication', 'apiKey') === 'oAuth2') {
+					Object.assign(body, privateAccessBody(this.getNodeParameter('privateMailboxes', [])));
+				}
+
 				try {
 					const response = await sendSevenApiRequest.call(this, 'POST', '/webhook-endpoints', body);
 					const responseData = response as IDataObject;
@@ -196,6 +241,11 @@ export class SendSevenTrigger implements INodeType {
 
 					return true;
 				} catch (error) {
+					if (isPrivateMailboxOwnerRequired(error)) {
+						throw new NodeApiError(this.getNode(), { message: PRIVATE_MAILBOX_OWNER_MESSAGE, httpCode: '422' } as JsonObject, {
+							message: 'Failed to register SendSeven webhook subscription: ' + PRIVATE_MAILBOX_OWNER_MESSAGE,
+						});
+					}
 					// Surface the real reason the subscription could not be created
 					// (e.g. 403 missing `webhooks:create` scope, or the backend rejecting
 					// a non-public/localhost webhook URL) instead of silently failing.
@@ -278,8 +328,17 @@ export class SendSevenTrigger implements INodeType {
 		const isVerification =
 			body.type === 'sendseven_verification' || verificationHeader === 'verification';
 		if (isVerification) {
+			// Unsigned input: echo only a short string (the real challenge is 32 hex).
+			// Serializing e.g. a deeply nested array would throw (500 + failed execution).
+			const challenge = body.challenge;
+			if (typeof challenge !== 'string' || challenge === '' || challenge.length > 128) {
+				this.getResponseObject().status(401).json({
+					error: 'Invalid SendSeven webhook signature',
+				});
+				return { noWebhookResponse: true };
+			}
 			const res = this.getResponseObject();
-			res.status(200).json({ challenge: body.challenge });
+			res.status(200).json({ challenge });
 			return {
 				noWebhookResponse: true,
 			};

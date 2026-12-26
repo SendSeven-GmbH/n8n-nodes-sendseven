@@ -30,7 +30,9 @@ export const API_BASE_URL = 'https://api.sendseven.com/api/v1';
  */
 export function pathParam(node: INode, value: unknown): string {
 	const str = value === undefined || value === null ? '' : String(value);
-	if (str === '' || str === '.' || str === '..') {
+	// "/" and "\" are refused, not encoded: the API percent-decodes the path before
+	// routing, so "%2F" would still split the segment into another route.
+	if (str === '' || str === '.' || str === '..' || /[\\/]/.test(str)) {
 		throw new NodeOperationError(node, `Invalid value for a SendSeven API path parameter: "${str}"`);
 	}
 	return encodeURIComponent(str);
@@ -743,4 +745,45 @@ export function apiErrorWithReason(
 		{ message: reason, ...(httpCode ? { httpCode: String(httpCode) } : {}) } as JsonObject,
 		{ message: `${title}: ${reason}`, description: hint },
 	);
+}
+
+/**
+ * Private mailboxes (trigger node, OAuth2 only).
+ *
+ * A private mailbox's events are never sent to a webhook unless its OWNER
+ * attaches it by explicit id (POST /webhook-endpoints `private_access_ids`),
+ * through an OAuth sign-in. A workspace API key can never do it.
+ * Contract: GET /mailbox-access?owned_by=me -> { items: [{ access_id, name, view_access }] }
+ * (the address is left out on purpose).
+ */
+export const PRIVATE_MAILBOX_OWNER_REQUIRED = 'private_mailbox_owner_required';
+
+export const PRIVATE_MAILBOX_OWNER_MESSAGE =
+	'Only the owner of a private mailbox can connect it to a workflow. Use the SendSeven OAuth2 credential of the account that owns the mailbox (an API key cannot do this), or remove the mailbox from "My Private Mailboxes".';
+
+/** Body fragment for POST /webhook-endpoints: nothing at all when nothing is selected. */
+export function privateAccessBody(selected: unknown): IDataObject {
+	const list = Array.isArray(selected) ? selected : selected ? [selected] : [];
+	const ids = list.filter((v): v is string => typeof v === 'string' && v.trim() !== '');
+	return ids.length > 0 ? { private_access_ids: ids } : {};
+}
+
+/** True when the thrown error is the 422 private_mailbox_owner_required. */
+export function isPrivateMailboxOwnerRequired(error: unknown): boolean {
+	const err = error as IDataObject;
+	const candidates: unknown[] = [
+		(err.response as IDataObject | undefined)?.body,
+		((err.cause as IDataObject | undefined)?.response as IDataObject | undefined)?.body,
+		(err.context as IDataObject | undefined)?.data,
+		err.error,
+	];
+	for (const body of candidates) {
+		const detail = (body as IDataObject | undefined)?.detail as IDataObject | undefined;
+		if (detail && typeof detail === 'object' && detail.code === PRIVATE_MAILBOX_OWNER_REQUIRED) return true;
+	}
+	try {
+		return JSON.stringify([err.message, err.description, err.messages]).includes(PRIVATE_MAILBOX_OWNER_REQUIRED);
+	} catch {
+		return false;
+	}
 }
