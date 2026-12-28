@@ -127,20 +127,30 @@ export class SendSevenTrigger implements INodeType {
 			},
 			// Private mailboxes (OAuth2 only: an API key can never attach one)
 			{
-				displayName: 'My Private Mailboxes',
-				name: 'privateMailboxes',
-				type: 'multiOptions',
-				typeOptions: {
-					loadOptionsMethod: 'getPrivateMailboxes',
-				},
+				displayName: 'Options',
+				name: 'options',
+				type: 'collection',
+				placeholder: 'Add option',
+				default: {},
 				displayOptions: {
 					show: {
 						authentication: ['oAuth2'],
 					},
 				},
-				default: [],
-				description:
-					'Optional. Events of a private mailbox are never sent to a workflow unless its owner adds the mailbox here. The list shows only the private mailboxes you own. Leave empty to receive only events of non-private channels. Adding a mailbox here does not change who can see it in SendSeven. Private mailboxes need the OAuth2 credential: with an API key this option is not available. Existing workflows receive nothing from a private mailbox until its owner adds it',
+				options: [
+					{
+						displayName: 'My Private Mailboxes',
+						name: 'privateMailboxes',
+						type: 'multiOptions',
+						typeOptions: {
+							loadOptionsMethod: 'getPrivateMailboxes',
+						},
+						default: [],
+						description:
+							'Choose from the list, or specify IDs using an <a href="https://docs.n8n.io/code/expressions/">expression</a>',
+						hint: 'Private mailboxes send no events unless their owner selects them here. Lists only yours. Needs OAuth2.',
+					},
+				],
 			},
 		],
 	};
@@ -227,7 +237,7 @@ export class SendSevenTrigger implements INodeType {
 
 				// Only the OAuth2 credential can attach private mailboxes (owner-only).
 				if (this.getNodeParameter('authentication', 'apiKey') === 'oAuth2') {
-					Object.assign(body, privateAccessBody(this.getNodeParameter('privateMailboxes', [])));
+					Object.assign(body, privateAccessBody(this.getNodeParameter('options.privateMailboxes', [])));
 				}
 
 				try {

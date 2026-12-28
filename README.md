@@ -201,6 +201,11 @@ MIT License - see LICENSE file for details.
 
 ## Changelog
 
+### 1.10.1 — My Private Mailboxes moved into Options
+
+- On the SendSeven Trigger, **My Private Mailboxes** is now under **Options** > **Add option** (OAuth2 credential only).
+- **If you selected mailboxes in 1.10.0:** the selection is not carried over. Add the option and select the mailboxes again, then deactivate and re-activate the workflow.
+
 ### 1.10.0 — Private mailboxes and security hardening
 
 - SendSeven Trigger has a new optional **My Private Mailboxes** field (OAuth2 credential only). Events of a private mailbox reach a workflow only when its owner selects the mailbox here. Existing workflows are not affected.
